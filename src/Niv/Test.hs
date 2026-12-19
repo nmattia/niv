@@ -31,8 +31,10 @@ tests =
           Tasty.testCase "updates" test_githubUpdates,
           Tasty.testCase "updates once" test_githubUpdatesOnce,
           Tasty.testCase "doesn't override rev" test_githubDoesntOverrideRev,
-          Tasty.testCase "falls back to URL" test_githubURLFallback
+          Tasty.testCase "falls back to URL" test_githubURLFallback,
+          test_githubShortcutParse
         ],
+      test_shortcutsUnambiguous,
       Tasty.testGroup
         "sources.nix"
         [ Tasty.testCase "has latest version" test_shippedSourcesNixIsLatest

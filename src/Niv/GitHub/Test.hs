@@ -5,12 +5,85 @@
 module Niv.GitHub.Test where
 
 import Control.Monad
+import Data.Aeson ((.=))
+import qualified Data.Aeson as Aeson
+import qualified Data.Aeson.KeyMap as KM
 import Data.Bifunctor
 import qualified Data.HashMap.Strict as HMS
 import Data.IORef
+import Data.Maybe (mapMaybe)
+import qualified Data.Text as T
+import Niv.Cmd
+import Niv.Git.Cmd (gitCmd)
 import Niv.GitHub
 import Niv.GitHub.API
+import Niv.GitHub.Cmd (githubCmd)
+import Niv.Local.Cmd (localCmd)
+import Niv.Sources
 import Niv.Update
+import qualified Test.Tasty as Tasty
+import Test.Tasty.HUnit ((@=?))
+import qualified Test.Tasty.HUnit as Tasty
+
+-- | Only "owner/repo" is a GitHub shortcut
+test_githubShortcutParse :: Tasty.TestTree
+test_githubShortcutParse =
+  Tasty.testGroup "shortcut parse" $
+    [ parses "nmattia/niv" "nmattia" "niv",
+      parses "some-org/some_repo.nix" "some-org" "some_repo.nix",
+      -- not valid on github.com, but valid on other hosts (see GITHUB_HOST)
+      parses "jane.doe/my.repo" "jane.doe" "my.repo"
+    ]
+      <> map
+        ignores
+        [ "foo",
+          "https://github.com/stedolan/jq",
+          "https://gitlab.com/simple-nixos-mailserver/nixos-mailserver",
+          "https://gitlab.com/simple-nixos-mailserver/nixos-mailserver.git",
+          "ssh://git@github.com/stedolan/jq",
+          "git@github.com:nmattia/niv",
+          "./foo",
+          "../foo",
+          "/foo/bar",
+          "~/path/to/repo.git",
+          "foo/bar.git",
+          "foo/bar/baz"
+        ]
+  where
+    parse = parseCmdShortcut githubCmd
+    parses str owner repo =
+      Tasty.testCase (T.unpack str) $
+        Just
+          ( PackageName repo,
+            PackageSpec $ KM.fromList ["owner" .= Aeson.String owner, "repo" .= Aeson.String repo]
+          )
+          @=? parse str
+    ignores str = Tasty.testCase (T.unpack str) $ Nothing @=? parse str
+
+-- | 'niv add' errors out if a shortcut is matched by several commands
+-- (https://github.com/nmattia/niv/issues/452)
+test_shortcutsUnambiguous :: Tasty.TestTree
+test_shortcutsUnambiguous =
+  Tasty.testGroup "shortcuts match at most one command" $
+    map
+      matches
+      [ ("nmattia/niv", ["github"]),
+        ("https://gcc.gnu.org/git/gcc.git", ["git"]),
+        ("https://gitlab.com/simple-nixos-mailserver/nixos-mailserver.git", ["git"]),
+        ("https://gitlab.com/simple-nixos-mailserver/nixos-mailserver", []),
+        ("ssh://git@github.com/stedolan/jq", ["git"]),
+        ("git@github.com:nmattia/niv", ["git"]),
+        ("~/path/to/repo.git", ["git"]),
+        ("./foo", ["local"]),
+        ("/foo/bar", ["local"]),
+        ("../foo", []),
+        ("jane.doe/repo", ["github"]),
+        ("foo", [])
+      ]
+  where
+    matches (str, expected) =
+      Tasty.testCase (T.unpack str) $
+        expected @=? mapMaybe (\cmd -> name cmd <$ parseCmdShortcut cmd str) [gitCmd, localCmd, githubCmd]
 
 test_githubInitsProperly :: IO ()
 test_githubInitsProperly = do
