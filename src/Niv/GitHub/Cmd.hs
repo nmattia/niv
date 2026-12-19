@@ -12,8 +12,7 @@ where
 
 import Data.Aeson ((.=))
 import qualified Data.Aeson.KeyMap as KM
-import Data.Bifunctor
-import Data.Char (isAlphaNum)
+import Data.Char (isAlphaNum, isAscii)
 import Data.String.QQ (s)
 import qualified Data.Text as T
 import Niv.Cmd
@@ -35,25 +34,25 @@ githubCmd =
         (KM.member "repo" spec && KM.member "owner" spec) || KM.member "url_template" spec
     }
 
--- parse a github shortcut of the form "owner/repo"
+-- | Parse a GitHub shortcut of the form "owner/repo" into a package name (repo)
+-- and spec (owner + repo).
 parseAddShortcutGitHub :: T.Text -> Maybe (PackageName, PackageSpec)
-parseAddShortcutGitHub str =
-  second PackageSpec
-    <$>
-    -- parses a string "owner/repo" into package name (repo) and spec (owner +
-    -- repo)
-    case T.span (/= '/') str of
-      ( owner@(T.null -> False),
-        T.uncons -> Just ('/', repo@(T.null -> False))
-        ) ->
-          Just
-            ( PackageName repo,
-              KM.fromList ["owner" .= owner, "repo" .= repo]
-            )
-      -- XXX: this should be "Nothing" but for the time being we keep
-      -- backwards compatibility with "niv add foo" adding "foo" as a
-      -- package name.
-      _ -> Just (PackageName str, KM.empty)
+parseAddShortcutGitHub str = case T.splitOn "/" str of
+  [owner, repo]
+    | isOwner owner && isRepo repo ->
+        Just
+          ( PackageName repo,
+            PackageSpec $ KM.fromList ["owner" .= owner, "repo" .= repo]
+          )
+  _ -> Nothing
+  where
+    -- github.com doesn't allow dots in owners, but other hosts do (see
+    -- GITHUB_HOST). A leading dot means a relative path ("./foo", "../foo").
+    isOwner t = isName t && not ("." `T.isPrefixOf` t)
+    -- GitHub doesn't allow repository names ending in ".git"
+    isRepo t = isName t && not (".git" `T.isSuffixOf` t)
+    isName t = not (T.null t) && T.all isNameChar t
+    isNameChar c = isAscii c && (isAlphaNum c || c `elem` ['-', '_', '.'])
 
 -- | The IO (real) github update
 githubUpdate' :: Update () ()
