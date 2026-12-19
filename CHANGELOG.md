@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.1] 2026-12-19
+
+### Fixed
+* `niv add` no longer fails with "shortcut matched multiple commands" for git
+  URLs (`https://....git`, `ssh://...`, `git@...`) and most local paths (#453)
+* `niv add` no longer mistakes URLs without `.git` for GitHub repositories
+  (#453)
+
+
 ## [0.3.0] 2026-09-11
 
 ### Added

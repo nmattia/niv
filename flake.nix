@@ -72,7 +72,7 @@
             }:
             mkDerivation {
               pname = "niv";
-              version = "0.3.0";
+              version = "0.3.1";
               src = niv-source;
               isLibrary = true;
               isExecutable = true;
